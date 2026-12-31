@@ -16,7 +16,7 @@ Plans (proposed prices): Free; Pro ₹299/month; Business ₹799/month. Shared C
 1. developers.facebook.com → the app → Instagram → API setup with Instagram login. Note the **Instagram app ID** and **Instagram app secret**.
 2. Business login settings → OAuth redirect URI: `https://jawab.c2cv.com/ig/callback`. Deauthorize callback: `https://jawab.c2cv.com/api/public/meta/deauth`. Data deletion request URL: `https://jawab.c2cv.com/api/public/meta/delete`.
 3. Webhooks → callback `https://jawab.c2cv.com/api/public/meta/webhook`, verify token = your `IG_VERIFY_TOKEN`; subscribe to `comments`, `live_comments`, `messages` and `messaging_postbacks`.
-4. App settings → Basic: privacy policy `https://jawab.c2cv.com/privacy.html`, terms `https://jawab.c2cv.com/terms.html`, data deletion `https://jawab.c2cv.com/data-deletion`, app icon, category.
+4. App settings → Basic (full pack with permission texts and reviewer steps in `docs/app-review.md`): privacy policy `https://jawab.c2cv.com/privacy.html`, terms `https://jawab.c2cv.com/terms.html`, data deletion `https://jawab.c2cv.com/data-deletion`, app icon, category.
 5. Until App Review gives Advanced Access to `instagram_business_basic`, `instagram_business_manage_messages` and `instagram_business_manage_comments`, only Instagram accounts added as testers on the app can connect. Business verification is needed to serve other people's accounts.
 
 ## Worker settings (Settings → Variables and secrets)
