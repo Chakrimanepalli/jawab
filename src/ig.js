@@ -80,8 +80,8 @@ export async function exchangeCode(env, code, redirectUri) {
   return { token: d2.access_token, expires: now() + (Number(d2.expires_in) || 60 * 86400), ig_user_id: String(me.user_id), oauth_uid: String(short.user_id || ''), username: me.username || '', picture: me.profile_picture_url || '' };
 }
 
-export async function call(env, token, method, path, params = {}) {
-  const u = new URL(`${graph(env)}/${VER}${path}`);
+export async function call(env, token, method, path, params = {}, host) {
+  const u = new URL(`${host || graph(env)}/${VER}${path}`);
   const init = { method, headers: { authorization: `Bearer ${token}` } };
   if (method === 'GET') for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   else { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(params); }
@@ -96,10 +96,25 @@ const FIELDS = 'comments,live_comments,messages,messaging_postbacks';
 export const subscribe = (env, token, igId) => call(env, token, 'POST', `/${unified(env) ? igId : 'me'}/subscribed_apps?subscribed_fields=${FIELDS}`, {});
 export const sendMessage = (env, token, igUserId, payload) => call(env, token, 'POST', `/${igUserId}/messages`, payload);
 // Inbox starters (Meta calls them ice breakers): up to 4 tap-to-ask questions shown when someone opens a chat.
-export function setIceBreakers(env, token, items, igId) {
-  const who = unified(env) ? igId : 'me';
-  if (!items.length) return call(env, token, 'DELETE', `/${who}/messenger_profile`, { fields: ['ice_breakers'] });
-  return call(env, token, 'POST', `/${who}/messenger_profile`, { platform: 'instagram', ice_breakers: [{ call_to_actions: items.map((x, i) => ({ question: x.q, payload: `IB_${i}` })) }] });
+export async function setIceBreakers(env, token, items, igId) {
+  const body = items.length
+    ? { platform: 'instagram', ice_breakers: [{ locale: 'default', call_to_actions: items.map((x, i) => ({ question: x.q, payload: `IB_${i}` })) }] }
+    : { fields: ['ice_breakers'] };
+  const method = items.length ? 'POST' : 'DELETE';
+  if (!unified(env)) return call(env, token, method, '/me/messenger_profile', body);
+  // Meta documents this call for Instagram-login and Page tokens, not yet for Unified-login tokens,
+  // so try each documented shape in turn and keep the first one Meta accepts.
+  const tries = [
+    [graph(env), `/${igId}/messenger_profile?platform=instagram`],
+    [graph(env), '/me/messenger_profile?platform=instagram'],
+    [env.IG_API_IG || 'https://graph.instagram.com', '/me/messenger_profile'],
+  ];
+  let last;
+  for (const [host, path] of tries) {
+    try { return await call(env, token, method, path, body, host); }
+    catch (e) { last = e; log({ level: 'warn', msg: 'ice breakers try failed', host, path: path.split('?')[0].replace(igId, '{ig}'), e: e.message, code: e.code }); }
+  }
+  throw last;
 }
 export const replyToComment = (env, token, commentId, message) => call(env, token, 'POST', `/${commentId}/replies`, { message });
 
