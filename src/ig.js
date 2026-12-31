@@ -2,7 +2,7 @@
 import { HttpError, now, log } from './core.js';
 
 const enc = new TextEncoder();
-const VER = 'v23.0';
+const VER = 'v26.0';
 export const SCOPES = 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments';
 // IG_GRAPH and IG_API exist only so tests can point at a fake Instagram.
 const graph = (env) => env.IG_GRAPH || 'https://graph.instagram.com';
@@ -59,8 +59,13 @@ export async function call(env, token, method, path, params = {}) {
 }
 
 // Ask Meta to send this account's comments and messages to our webhook.
-export const subscribe = (env, token) => call(env, token, 'POST', `/me/subscribed_apps?subscribed_fields=comments,messages`, {});
+export const subscribe = (env, token) => call(env, token, 'POST', `/me/subscribed_apps?subscribed_fields=comments,live_comments,messages,messaging_postbacks`, {});
 export const sendMessage = (env, token, igUserId, payload) => call(env, token, 'POST', `/${igUserId}/messages`, payload);
+// Inbox starters (Meta calls them ice breakers): up to 4 tap-to-ask questions shown when someone opens a chat.
+export function setIceBreakers(env, token, items) {
+  if (!items.length) return call(env, token, 'DELETE', '/me/messenger_profile', { fields: ['ice_breakers'] });
+  return call(env, token, 'POST', '/me/messenger_profile', { platform: 'instagram', ice_breakers: [{ call_to_actions: items.map((x, i) => ({ question: x.q, payload: `IB_${i}` })) }] });
+}
 export const replyToComment = (env, token, commentId, message) => call(env, token, 'POST', `/${commentId}/replies`, { message });
 
 // 60-day tokens can be refreshed once they are a day old. We refresh weekly, whenever the account is used.

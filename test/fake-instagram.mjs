@@ -13,11 +13,13 @@ http.createServer(async (req, res) => {
   if (u.pathname === '/access_token') return out({ access_token: u.searchParams.get('access_token').replace('short', 'long'), expires_in: 5184000 });
   if (u.pathname === '/refresh_access_token') return out({ access_token: u.searchParams.get('access_token') + '-r', expires_in: 5184000 });
   const auth = (req.headers.authorization || '').replace('Bearer ', '');
-  if (u.pathname === '/v23.0/me') { const code = auth.split('-')[1]; return out({ user_id: ids[code], username: code === 'abc' ? 'testshop' : 'othershop' }); }
-  if (u.pathname === '/v23.0/me/subscribed_apps') { sent.push({ type: 'subscribe', auth }); return out({ success: true }); }
+  u.pathname = u.pathname.replace(/^\/v\d+\.\d+/, '/vX');
+  if (u.pathname === '/vX/me') { const code = auth.split('-')[1]; return out({ user_id: ids[code], username: code === 'abc' ? 'testshop' : 'othershop' }); }
+  if (u.pathname === '/vX/me/subscribed_apps') { sent.push({ type: 'subscribe', auth, fields: u.searchParams.get('subscribed_fields') }); return out({ success: true }); }
   let m;
-  if ((m = u.pathname.match(/^\/v23\.0\/(\d+)\/messages$/))) { const d = JSON.parse(body); sent.push({ type: 'dm', from: m[1], auth, ...d }); return out({ recipient_id: '1', message_id: `mid.${++n}` }); }
-  if ((m = u.pathname.match(/^\/v23\.0\/([\w.]+)\/replies$/))) { sent.push({ type: 'reply', comment: m[1], ...JSON.parse(body) }); return out({ id: 'r1' }); }
+  if ((m = u.pathname.match(/^\/vX\/(\d+)\/messages$/))) { const d = JSON.parse(body); sent.push({ type: 'dm', from: m[1], auth, ...d }); return out({ recipient_id: '1', message_id: `mid.${++n}` }); }
+  if ((m = u.pathname.match(/^\/vX\/([\w.]+)\/replies$/))) { sent.push({ type: 'reply', comment: m[1], ...JSON.parse(body) }); return out({ id: 'r1' }); }
+  if (u.pathname === '/vX/me/messenger_profile') { sent.push({ type: 'profile', method: req.method, ...JSON.parse(body || '{}') }); return out({ success: true }); }
   out({ error: { message: 'unknown ' + u.pathname } }, 404);
 }).listen(port, '127.0.0.1');
 console.log('fake instagram on', port);

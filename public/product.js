@@ -12,7 +12,7 @@ window.PRODUCT = {
 };
 (() => {
   const V = window.PRODUCT.views;
-  const KIND = { comment: 'Comment → DM', keyword: 'Keyword DM', ai: 'AI reply', bot_question: 'Said it is automated', fallback: 'Fallback reply', held: 'Not sent (sending paused)' };
+  const KIND = { comment: 'Comment → DM', live: 'Live comment → DM', mention: 'Story mention reply', starter: 'Inbox starter answer', keyword: 'Keyword DM', ai: 'AI reply', bot_question: 'Said it is automated', fallback: 'Fallback reply', held: 'Not sent (sending paused)' };
   const NOTE = {
     connected: ['ok', 'Instagram connected. Add a keyword rule, then switch the bot on.'],
     denied: ['warn', 'You cancelled the Instagram sign-in. Nothing was connected.'],
@@ -68,8 +68,12 @@ window.PRODUCT = {
           <label class="row" style="font-weight:500"><input type="checkbox" name="ai_on" ${a.ai_on ? 'checked' : ''} style="width:auto"> Answer other DMs with AI</label>
           <div class="field" style="margin-top:12px"><label>Fallback line</label><input name="fallback" maxlength="300" value="${A.esc(a.fallback)}" placeholder="Good question! Let me check and get back to you here."></div>
           <div class="field"><label>Answer to "are you a bot?"</label><input name="bot_answer" maxlength="300" value="${A.esc(a.bot_answer)}" placeholder="I'm an automated assistant for this account. The owner reads these chats too."><div class="hint">Must say it is automated. Jawab never claims to be a person.</div></div>
+          <div class="field"><label>Reply when someone mentions you in their story</label><input name="mention_reply" maxlength="500" value="${A.esc(a.mention_reply)}" placeholder="Thank you so much for the shoutout! 💜"><div class="hint">Leave empty to stay quiet. Replies to your own stories are answered like any DM.</div></div>
           <div class="row"><button class="btn btn-danger btn-sm" type="button" data-del>Disconnect</button><span class="spacer"></span><button class="btn btn-ghost" type="button" data-try>Try a message</button><button class="btn btn-primary">Save</button></div>
-        </form></div>`).join('')
+        </form>
+        <form data-ib style="margin-top:20px;border-top:1px solid var(--line);padding-top:16px"><h3 style="margin:0 0 4px">Inbox starters</h3><p class="small muted" style="margin:0 0 12px">Up to 4 questions people can tap when they open a chat with you. Leave an answer empty to let AI answer from your facts.</p>
+          ${[0, 1, 2, 3].map((i) => `<div class="grid g2" style="margin-bottom:8px"><input name="q${i}" maxlength="80" value="${A.esc(a.ice_breakers[i]?.q || '')}" placeholder="${['What are your prices?', 'Do you deliver to my city?', 'How do I order?', 'Is COD available?'][i]}"><input name="a${i}" maxlength="1000" value="${A.esc(a.ice_breakers[i]?.a || '')}" placeholder="Answer (optional)"></div>`).join('')}
+          <div class="row"><span class="spacer"></span><button class="btn btn-ghost">Save inbox starters</button></div></form></div>`).join('')
       : `<div class="empty"><h3>Connect your Instagram</h3><p>You need a professional (Business or Creator) account. You sign in on Instagram itself; Jawab never sees your password.</p><p class="small">In the Instagram app, turn on Settings › Messages and story replies › Message controls › Connected tools › Allow access to messages.</p>${d.ig_ready ? '<button class="btn btn-primary" id="cn2">Connect Instagram</button>' : '<p class="badge warn">Instagram connect opens soon</p>'}</div>`}`;
     el.querySelector('#cn')?.addEventListener('click', () => connect(A));
     el.querySelector('#cn2')?.addEventListener('click', () => connect(A));
@@ -80,6 +84,8 @@ window.PRODUCT = {
       card.querySelector('[data-on]').onclick = () => save({ active: !a.active, hold: false }, a.active ? 'Bot switched off' : 'Bot switched on');
       card.querySelector('[data-hold]')?.addEventListener('click', () => save({ hold: !a.hold }, a.hold ? 'Bot resumed' : 'Bot on hold'));
       card.querySelector('[data-f]').onsubmit = (e) => { e.preventDefault(); const b = A.formData(e.target); b.ai_on = !!b.ai_on; save(b, 'Saved'); };
+      card.querySelector('[data-ib]').onsubmit = async (e) => { e.preventDefault(); const f = A.formData(e.target); const items = [0, 1, 2, 3].map((i) => ({ q: f[`q${i}`] || '', a: f[`a${i}`] || '' })).filter((x) => x.q.trim());
+        try { await A.api(`/api/accounts/${id}/ice-breakers`, { method: 'PUT', body: { items } }); A.toast(items.length ? 'Inbox starters are on your Instagram' : 'Inbox starters removed'); } catch (er) { A.toast(er.message); } };
       card.querySelector('[data-del]').onclick = async () => { if (!confirm(`Disconnect @${a.username}? Its rules and history are deleted.`)) return; await A.api(`/api/accounts/${id}`, { method: 'DELETE' }); A.toast('Disconnected'); V.accounts(el, A); };
       card.querySelector('[data-try]').onclick = () => A.modal(`<h3>Try a message</h3><p class="small muted">Nothing is sent to Instagram.</p><form id="tf"><div class="field"><label>It arrives as</label><select name="kind"><option value="dm">A DM</option><option value="comment">A comment</option></select></div><div class="field"><label>Message</label><input name="text" required maxlength="1000" placeholder="price?"></div><div id="to"></div><div class="row"><span class="spacer"></span><button type="button" class="btn btn-ghost" data-close>Close</button><button class="btn btn-primary">Try</button></div></form>`, (m) => {
         m.querySelector('#tf').onsubmit = async (e) => { e.preventDefault(); const out = m.querySelector('#to'); out.innerHTML = '<p class="muted small">Thinking…</p>';

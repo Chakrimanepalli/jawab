@@ -1,5 +1,5 @@
 import { makeHandler, json, err, html, esc, now, readJson, v, currentUser, rateLimit, HttpError, log, rid } from './core.js';
-import { igConfigured, authUrl, exchangeCode, subscribe, seal, open, refresh, makeState, readState, parseSignedRequest } from './ig.js';
+import { igConfigured, authUrl, exchangeCode, subscribe, seal, open, refresh, makeState, readState, parseSignedRequest, setIceBreakers } from './ig.js';
 import { handleWebhook, matchRule, aiReply, BOT_QUESTION, DEFAULT_BOT_ANSWER, DEFAULT_FALLBACK } from './bot.js';
 
 // Prices are proposals until the owner confirms them; nothing is charged until Razorpay keys are added.
@@ -20,7 +20,7 @@ async function ownAccount(env, u, id) {
   if (!a) throw new HttpError(404, 'Instagram account not found');
   return a;
 }
-const publicAccount = (a) => ({ id: a.id, username: a.username, picture: a.picture, active: !!a.active, hold: !!a.hold, ai_on: !!a.ai_on, brand: a.brand || '', facts: a.facts || '', fallback: a.fallback || '', bot_answer: a.bot_answer || '', needs_reconnect: a.token_expires < now(), connected_at: a.created_at });
+const publicAccount = (a) => ({ id: a.id, username: a.username, picture: a.picture, active: !!a.active, hold: !!a.hold, ai_on: !!a.ai_on, brand: a.brand || '', facts: a.facts || '', fallback: a.fallback || '', bot_answer: a.bot_answer || '', mention_reply: a.mention_reply || '', ice_breakers: JSON.parse(a.ice_breakers || '[]'), needs_reconnect: a.token_expires < now(), connected_at: a.created_at });
 const redirectUri = (req) => `${new URL(req.url).origin}/ig/callback`;
 
 async function usage(env, u) {
@@ -119,15 +119,26 @@ async function route(req, env, url, ctx) {
         facts: b.facts === undefined ? a.facts : v.optStr(b.facts, 6000),
         fallback: b.fallback === undefined ? a.fallback : v.optStr(b.fallback, 300),
         bot_answer: b.bot_answer === undefined ? a.bot_answer : v.optStr(b.bot_answer, 300),
+        mention_reply: b.mention_reply === undefined ? a.mention_reply : v.optStr(b.mention_reply, 500),
       };
       if (f.bot_answer && !/\b(automated|bot|ai|assistant)\b/i.test(f.bot_answer)) return err(400, 'Your answer to "are you a bot?" must say it is automated, for example "I\'m an automated assistant".');
-      await env.DB.prepare('UPDATE accounts SET active = ?, hold = ?, ai_on = ?, brand = ?, facts = ?, fallback = ?, bot_answer = ? WHERE id = ?').bind(f.active, f.hold, f.ai_on, f.brand, f.facts, f.fallback, f.bot_answer, a.id).run();
+      await env.DB.prepare('UPDATE accounts SET active = ?, hold = ?, ai_on = ?, brand = ?, facts = ?, fallback = ?, bot_answer = ?, mention_reply = ? WHERE id = ?').bind(f.active, f.hold, f.ai_on, f.brand, f.facts, f.fallback, f.bot_answer, f.mention_reply, a.id).run();
       return json({ account: publicAccount({ ...a, ...f }) });
     }
     if (M === 'DELETE') {
       await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(a.id).run();
       return json({ ok: true });
     }
+  }
+  if ((m = p.match(/^\/api\/accounts\/(\d+)\/ice-breakers$/)) && M === 'PUT') {
+    const a = await ownAccount(env, u, m[1]);
+    const b = await readJson(req);
+    const items = (Array.isArray(b.items) ? b.items : []).map((x) => ({ q: v.optStr(x?.q, 80), a: v.optStr(x?.a, 1000) })).filter((x) => x.q);
+    if (items.length > 4) return err(400, 'Instagram allows up to 4 inbox starters');
+    try { await setIceBreakers(env, await open(env, a.token_enc), items); }
+    catch (e) { log({ level: 'warn', msg: 'ice breakers failed', e: e.message }); return err(502, `Instagram did not accept the inbox starters: ${String(e.message).slice(0, 120)}`); }
+    await env.DB.prepare('UPDATE accounts SET ice_breakers = ? WHERE id = ?').bind(JSON.stringify(items), a.id).run();
+    return json({ ice_breakers: items });
   }
   if ((m = p.match(/^\/api\/accounts\/(\d+)\/rules$/))) {
     const a = await ownAccount(env, u, m[1]);

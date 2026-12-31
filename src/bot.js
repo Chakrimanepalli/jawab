@@ -45,7 +45,7 @@ async function handle(body, env, plans) {
     if (!acct) continue;
     acct.plan = acct.plan !== 'free' && acct.plan_expires > now() ? acct.plan : 'free';
     const ctx = { env, acct, limits: plans[acct.plan]?.limits || plans.free.limits, token: null };
-    for (const change of entry.changes || []) if (change.field === 'comments' || change.field === 'live_comments') await onComment(ctx, change.value);
+    for (const change of entry.changes || []) if (change.field === 'comments' || change.field === 'live_comments') await onComment(ctx, change.value, change.field === 'live_comments' ? 'live' : 'comment');
     for (const event of entry.messaging || []) await onMessage(ctx, event);
   }
 }
@@ -98,7 +98,7 @@ async function send(c, payload, kind, who, got, text) {
   return ok;
 }
 
-async function onComment(c, value) {
+async function onComment(c, value, kind = 'comment') {
   if (!value?.id || !value?.text) return;
   if (!c.acct.active || c.acct.hold) return;
   if (value.from?.id && String(value.from.id) === c.acct.ig_user_id) return;
@@ -107,17 +107,18 @@ async function onComment(c, value) {
   if (!rule) return;
   if (!(await firstTime(c.env, `c:${value.id}`))) return;
   if (!(await underLimit(c, 'comment'))) return;
-  const ok = await send(c, { recipient: { comment_id: value.id }, message: { text: rule.dm } }, 'comment', value.from?.username || value.from?.id, value.text, rule.dm);
+  const ok = await send(c, { recipient: { comment_id: value.id }, message: { text: rule.dm } }, kind, value.from?.username || value.from?.id, value.text, rule.dm);
   await c.env.DB.prepare('UPDATE rules SET hits = hits + 1 WHERE id = ?').bind(rule.id).run();
-  if (ok && rule.public_reply && c.limits.publicReply) {
+  if (ok && kind === 'comment' && rule.public_reply && c.limits.publicReply) {
     await replyToComment(c.env, await token(c), value.id, rule.public_reply).catch((e) => log({ level: 'warn', msg: 'public reply failed', e: e.message }));
   }
 }
 
 async function onMessage(c, event) {
+  const userId = String(event.sender?.id || '');
+  if (event.postback) return onPostback(c, event, userId);
   const msg = event.message;
   if (!msg || msg.is_deleted || msg.is_unsupported) return;
-  const userId = String(event.sender?.id || '');
   if (msg.is_echo) {
     // The owner typed in this chat themselves: let them talk, and keep the bot out of it for 12 hours.
     const other = String(event.recipient?.id || '');
@@ -128,8 +129,17 @@ async function onMessage(c, event) {
       ON CONFLICT(account_id, ig_user) DO UPDATE SET paused_until = excluded.paused_until, updated_at = excluded.updated_at`).bind(c.acct.id, other, now() + 12 * 3600, now()).run();
     return;
   }
-  if (!userId || userId === c.acct.ig_user_id || !msg.text) return;
+  if (!userId || userId === c.acct.ig_user_id) return;
   if (!c.acct.active || c.acct.hold) return;
+  const mention = (msg.attachments || []).some((a) => a.type === 'story_mention');
+  if (mention && !msg.text) {
+    if (!c.acct.mention_reply || !(await firstTime(c.env, `m:${msg.mid || `${userId}:${event.timestamp}`}`))) return;
+    if (!(await underLimit(c, 'mention'))) return;
+    await send(c, { recipient: { id: userId }, message: { text: c.acct.mention_reply } }, 'mention', userId, '(mentioned you in their story)', c.acct.mention_reply);
+    return;
+  }
+  if (!msg.text) return;
+  const story = !!msg.reply_to?.story;
   if (!(await firstTime(c.env, `m:${msg.mid || `${userId}:${event.timestamp}`}`))) return;
   const convo = await c.env.DB.prepare('SELECT * FROM convos WHERE account_id = ? AND ig_user = ?').bind(c.acct.id, userId).first();
   if (convo && convo.paused_until > now()) return;
@@ -148,11 +158,28 @@ async function onMessage(c, event) {
   if (!reply) return;
   if (kind !== 'ai' && !(await underLimit(c, kind))) return;
   if (rule) await c.env.DB.prepare('UPDATE rules SET hits = hits + 1 WHERE id = ?').bind(rule.id).run();
-  await send(c, { recipient: { id: userId }, message: { text: reply } }, kind, userId, msg.text, reply);
+  await send(c, { recipient: { id: userId }, message: { text: reply } }, kind, userId, story ? `(story reply) ${msg.text}` : msg.text, reply);
   const h = JSON.parse(convo?.history || '[]');
   h.push({ role: 'user', content: msg.text.slice(0, 500) }, { role: 'assistant', content: reply });
   await c.env.DB.prepare(`INSERT INTO convos (account_id, ig_user, history, updated_at) VALUES (?, ?, ?, ?)
     ON CONFLICT(account_id, ig_user) DO UPDATE SET history = excluded.history, updated_at = excluded.updated_at`).bind(c.acct.id, userId, JSON.stringify(h.slice(-8)), now()).run();
+}
+
+async function onPostback(c, event, userId) {
+  if (!userId || userId === c.acct.ig_user_id || !c.acct.active || c.acct.hold) return;
+  const m = String(event.postback.payload || '').match(/^IB_(\d)$/);
+  if (!m) return;
+  const items = JSON.parse(c.acct.ice_breakers || '[]');
+  const item = items[Number(m[1])];
+  if (!item) return;
+  if (!(await firstTime(c.env, `p:${event.postback.mid || `${userId}:${event.timestamp}`}`))) return;
+  let reply = item.a, kind = 'starter';
+  if (!reply) {
+    if (!c.acct.ai_on || !(await underLimit(c, 'ai')) || !(await aiAllowed(c.env))) reply = c.acct.fallback || DEFAULT_FALLBACK;
+    else { reply = await aiReply(c.env, c.acct, [], item.q); kind = 'ai'; }
+  }
+  if (kind !== 'ai' && !(await underLimit(c, kind))) return;
+  await send(c, { recipient: { id: userId }, message: { text: reply } }, kind, userId, `(tapped) ${item.q}`, reply);
 }
 
 export function systemPrompt(acct) {
