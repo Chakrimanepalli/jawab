@@ -57,7 +57,7 @@ window.PRODUCT = {
     el.innerHTML = `<div class="topbar"><h1>Instagram</h1></div>${A.skeleton()}`;
     const d = await A.api('/api/accounts');
     const note = NOTE[param];
-    el.innerHTML = `<div class="topbar"><h1>Instagram</h1><span class="badge">${d.accounts.length} of ${d.limits.accounts}</span><div class="spacer"></div>${d.accounts.length < d.limits.accounts ? '<button class="btn btn-primary" id="cn">Connect Instagram</button>' : ''}</div>
+    el.innerHTML = `<div class="topbar"><h1>Instagram</h1><span class="badge">${d.accounts.length} of ${d.limits.accounts}</span><div class="spacer"></div>${d.ig_ready && d.accounts.length && d.accounts.length < d.limits.accounts ? '<button class="btn btn-primary" id="cn">Connect Instagram</button>' : ''}</div>
       ${note ? `<div class="card" style="margin-bottom:16px"><span class="badge ${note[0]}">${note[0] === 'ok' ? 'Done' : 'Heads up'}</span> ${note[1]}</div>` : ''}${liveNote(d)}
       ${d.accounts.length ? d.accounts.map((a) => `<div class="card" style="margin-bottom:16px" data-a="${a.id}">
         <div class="row">${a.picture ? `<img src="${A.esc(a.picture)}" width="44" height="44" style="border-radius:50%" alt="">` : ''}<div><strong>@${A.esc(a.username)}</strong><div class="small muted">${a.needs_reconnect ? '<span class="badge bad">Sign-in expired</span>' : a.active ? (a.hold ? '<span class="badge warn">On hold</span>' : '<span class="badge ok">Bot on</span>') : '<span class="badge">Bot off</span>'}</div></div>
