@@ -93,7 +93,26 @@ export async function call(env, token, method, path, params = {}, host) {
 
 // Ask Meta to send this account's comments and messages to our webhook.
 const FIELDS = 'comments,live_comments,messages,messaging_postbacks';
-export const subscribe = (env, token, igId) => call(env, token, 'POST', `/${unified(env) ? igId : 'me'}/subscribed_apps?subscribed_fields=${FIELDS}`, {});
+export async function subscribe(env, token, igId) {
+  if (!unified(env)) return call(env, token, 'POST', `/me/subscribed_apps?subscribed_fields=${FIELDS}`, {});
+  // With Facebook Login (Unified login), Meta delivers Instagram DMs through the Facebook Page linked
+  // to the Instagram account, so subscribe the app on that Page with the Page's own token.
+  const out = { page: null, ig: null };
+  try {
+    const pages = await call(env, token, 'GET', '/me/accounts', { fields: 'id,access_token,instagram_business_account{id}', limit: '100' });
+    const list = pages.data || [];
+    const pg = list.find((x) => x.instagram_business_account?.id === String(igId)) || (list.length === 1 ? list[0] : null);
+    if (!pg) out.page = `no linked page found (${list.length} pages visible)`;
+    else {
+      await call(env, pg.access_token || token, 'POST', `/${pg.id}/subscribed_apps?subscribed_fields=messages,messaging_postbacks,feed`, {});
+      out.page = 'subscribed';
+    }
+  } catch (e) { out.page = `failed: ${e.message}`; }
+  try { await call(env, token, 'POST', `/${igId}/subscribed_apps?subscribed_fields=${FIELDS}`, {}); out.ig = 'subscribed'; }
+  catch (e) { out.ig = `failed: ${e.message}`; }
+  log({ level: out.page === 'subscribed' ? 'info' : 'warn', msg: 'webhook subscribe', page: out.page, ig: out.ig });
+  return out;
+}
 export const sendMessage = (env, token, igUserId, payload) => call(env, token, 'POST', `/${igUserId}/messages`, payload);
 // Inbox starters (Meta calls them ice breakers): up to 4 tap-to-ask questions shown when someone opens a chat.
 export async function setIceBreakers(env, token, items, igId) {

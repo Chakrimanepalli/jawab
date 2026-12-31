@@ -122,6 +122,7 @@ async function route(req, env, url, ctx) {
         mention_reply: b.mention_reply === undefined ? a.mention_reply : v.optStr(b.mention_reply, 500),
       };
       if (f.bot_answer && !/\b(automated|bot|ai|assistant)\b/i.test(f.bot_answer)) return err(400, 'Your answer to "are you a bot?" must say it is automated, for example "I\'m an automated assistant".');
+      if (f.active && !a.active) await subscribe(env, await open(env, a.token_enc), a.ig_user_id).catch((e) => log({ level: 'warn', msg: 'subscribe failed', e: e.message }));
       await env.DB.prepare('UPDATE accounts SET active = ?, hold = ?, ai_on = ?, brand = ?, facts = ?, fallback = ?, bot_answer = ?, mention_reply = ? WHERE id = ?').bind(f.active, f.hold, f.ai_on, f.brand, f.facts, f.fallback, f.bot_answer, f.mention_reply, a.id).run();
       return json({ account: publicAccount({ ...a, ...f }) });
     }
