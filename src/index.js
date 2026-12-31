@@ -2,7 +2,7 @@ import { makeHandler, json, err, html, esc, now, readJson, v, currentUser, rateL
 import { igConfigured, authUrl, exchangeCode, subscribe, seal, open, refresh, makeState, readState, parseSignedRequest, setIceBreakers } from './ig.js';
 import { handleWebhook, matchRule, aiReply, BOT_QUESTION, DEFAULT_BOT_ANSWER, DEFAULT_FALLBACK } from './bot.js';
 
-// Prices are proposals until the owner confirms them; nothing is charged until Razorpay keys are added.
+// Pro ₹299 confirmed by the owner (Dec 31 2026). Nothing is charged until Razorpay keys are added.
 const PLANS = {
   free: { name: 'Free', price: 0, limits: { accounts: 1, rules: 3, replies: 300, ai: 50, publicReply: false }, features: ['1 Instagram account', '3 keyword rules', '300 automatic DMs a month', '50 AI replies a month', 'Pauses when you reply yourself'] },
   pro: { name: 'Pro', price: 299, popular: true, limits: { accounts: 2, rules: 25, replies: 3000, ai: 1000, publicReply: true }, features: ['2 Instagram accounts', '25 keyword rules', '3,000 automatic DMs a month', '1,000 AI replies a month', 'Public "check your DMs" comment reply', 'Rules for one post or reel'] },

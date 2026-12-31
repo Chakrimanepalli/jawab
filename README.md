@@ -10,7 +10,7 @@ Part of the C2CV suite (jawab.c2cv.com). Customers connect their own Instagram p
 - **Safety:** every account starts switched off; Hold button; the bot stays out of a chat for 12 hours after the owner replies by hand; each comment and message is answered once; monthly limits per plan; a daily app-wide AI cap (`AI_DAILY_CAP`, default 300) keeps AI inside Cloudflare's free allowance.
 - **Kill switch:** nothing is sent to Instagram unless the Worker variable `BOT_LIVE` is `1`. Without it, the activity page logs "Not sent".
 
-Plans (proposed prices): Free; Pro ₹299/month; Business ₹799/month. Shared C2CV login, Razorpay 30-day passes and Resend email come from the shared `src/core.js`.
+Plans: Free; Pro ₹299/month (confirmed by the owner Dec 31 2026); Business ₹799/month. Shared C2CV login, Razorpay 30-day passes and Resend email come from the shared `src/core.js`.
 
 ## Meta app setup (owner)
 1. developers.facebook.com → the app → Instagram → API setup with Instagram login. Note the **Instagram app ID** and **Instagram app secret**.
