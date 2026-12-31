@@ -1,0 +1,12 @@
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+header.nav{position:absolute;top:0;left:0;right:0;z-index:20}header.nav .wrap{display:flex;align-items:center;gap:22px;height:68px}header.nav a{color:rgba(255,255,255,.85);font-weight:500;font-size:14px}
+.brand{color:#fff!important;font:800 20px var(--font-display)!important;display:flex;gap:10px;align-items:center}
+.hero{background:var(--hero-bg);color:#fff;padding:140px 0 90px}.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center}
+.hero h1{color:#fff;font-size:clamp(36px,5.5vw,58px);letter-spacing:-.035em}.hero .lead{font-size:18px;color:rgba(255,255,255,.82)}
+.mock{background:var(--surface);color:var(--ink);border-radius:18px;padding:18px;box-shadow:0 30px 80px -20px rgba(0,0,0,.55)}
+section{padding:80px 0}section h2{font-size:clamp(28px,4vw,40px)}
+.feat .card{padding:24px}.feat .ic{font-size:22px;margin-bottom:10px}
+details{border-bottom:1px solid var(--line);padding:16px 0}summary{font-weight:600;cursor:pointer}
+footer{background:var(--side-bg);color:var(--side-muted);padding:36px 0;font-size:14px}footer a{color:var(--side-ink)}
+.cta{height:48px;padding:0 22px;background:#fff;color:var(--side-bg)}.cta2{height:48px;color:#fff;border-color:rgba(255,255,255,.35)}
+@media(max-width:860px){.hero .wrap{grid-template-columns:1fr}header.nav .links{display:none}}

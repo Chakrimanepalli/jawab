@@ -1,0 +1,23 @@
+// A stand-in for Instagram's API so the whole flow can be tested without touching real accounts.
+import http from 'node:http';
+const port = Number(process.argv[2] || 9999);
+export const sent = [];
+let n = 0;
+const ids = { abc: '17841400000000001', other: '17841400000000002' };
+http.createServer(async (req, res) => {
+  let body = ''; for await (const c of req) body += c;
+  const u = new URL(req.url, 'http://x');
+  const out = (d, s = 200) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(d)); };
+  if (u.pathname === '/sent') return out(sent);
+  if (u.pathname === '/oauth/access_token') { const code = new URLSearchParams(body).get('code'); if (!ids[code]) return out({ error_message: 'bad code' }, 400); return out({ access_token: `short-${code}`, user_id: `9${ids[code].slice(-3)}`, permissions: 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments' }); }
+  if (u.pathname === '/access_token') return out({ access_token: u.searchParams.get('access_token').replace('short', 'long'), expires_in: 5184000 });
+  if (u.pathname === '/refresh_access_token') return out({ access_token: u.searchParams.get('access_token') + '-r', expires_in: 5184000 });
+  const auth = (req.headers.authorization || '').replace('Bearer ', '');
+  if (u.pathname === '/v23.0/me') { const code = auth.split('-')[1]; return out({ user_id: ids[code], username: code === 'abc' ? 'testshop' : 'othershop' }); }
+  if (u.pathname === '/v23.0/me/subscribed_apps') { sent.push({ type: 'subscribe', auth }); return out({ success: true }); }
+  let m;
+  if ((m = u.pathname.match(/^\/v23\.0\/(\d+)\/messages$/))) { const d = JSON.parse(body); sent.push({ type: 'dm', from: m[1], auth, ...d }); return out({ recipient_id: '1', message_id: `mid.${++n}` }); }
+  if ((m = u.pathname.match(/^\/v23\.0\/([\w.]+)\/replies$/))) { sent.push({ type: 'reply', comment: m[1], ...JSON.parse(body) }); return out({ id: 'r1' }); }
+  out({ error: { message: 'unknown ' + u.pathname } }, 404);
+}).listen(port, '127.0.0.1');
+console.log('fake instagram on', port);
