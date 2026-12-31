@@ -22,8 +22,9 @@ Plans: Free; Pro ₹299/month (confirmed by the owner Dec 31 2026); Business ₹
 ## Worker settings (Settings → Variables and secrets)
 | Name | Type | What |
 |---|---|---|
-| `IG_APP_ID` | text | Instagram app ID |
-| `IG_APP_SECRET` | secret | Instagram app secret (also checks webhook signatures and encrypts stored tokens) |
+| `IG_CONFIG_ID` | text | Unified login configuration ID (new Meta apps). Set it and Jawab uses Facebook Login for Business on graph.facebook.com |
+| `IG_APP_ID` | text | Meta app ID (Unified login) or Instagram app ID (Instagram login) |
+| `IG_APP_SECRET` | secret | Meta app secret (Unified login) or Instagram app secret (also checks webhook signatures and encrypts stored tokens) |
 | `IG_VERIFY_TOKEN` | secret | Any long random word, same as in Meta's webhook setup |
 | `BOT_LIVE` | text | `1` to let the bot send messages |
 | `ADMIN_EMAILS` | secret | Emails that see the Admin page |

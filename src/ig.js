@@ -5,12 +5,25 @@ const enc = new TextEncoder();
 const VER = 'v26.0';
 export const SCOPES = 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments';
 // IG_GRAPH and IG_API exist only so tests can point at a fake Instagram.
-const graph = (env) => env.IG_GRAPH || 'https://graph.instagram.com';
+// Two Meta setups: "Unified login" (new apps; IG_CONFIG_ID set) runs on graph.facebook.com with a Facebook Login for
+// Business dialog; "Instagram login" (older apps) runs on graph.instagram.com.
+export const unified = (env) => !!env.IG_CONFIG_ID;
+const graph = (env) => env.IG_GRAPH || (unified(env) ? 'https://graph.facebook.com' : 'https://graph.instagram.com');
 const api = (env) => env.IG_API || 'https://api.instagram.com';
 
 export const igConfigured = (env) => !!(env.IG_APP_ID && env.IG_APP_SECRET);
 
 export function authUrl(env, redirectUri, state) {
+  if (unified(env)) {
+    const u = new URL(`https://www.facebook.com/${VER}/dialog/oauth`);
+    u.searchParams.set('client_id', env.IG_APP_ID);
+    u.searchParams.set('config_id', env.IG_CONFIG_ID);
+    u.searchParams.set('redirect_uri', redirectUri);
+    u.searchParams.set('response_type', 'code');
+    u.searchParams.set('override_default_response_type', 'true');
+    u.searchParams.set('state', state);
+    return u.toString();
+  }
   const u = new URL('https://www.instagram.com/oauth/authorize');
   u.searchParams.set('enable_fb_login', '0');
   u.searchParams.set('force_authentication', '1');
@@ -24,8 +37,28 @@ export function authUrl(env, redirectUri, state) {
 
 async function getJson(r) { return r.json().catch(() => ({})); }
 
-// Code -> short-lived token -> 60-day token -> profile.
+// Unified login: code -> business integration system user token -> the Instagram account(s) the person picked.
+async function exchangeUnified(env, code, redirectUri) {
+  const u = new URL(`${graph(env)}/${VER}/oauth/access_token`);
+  u.searchParams.set('client_id', env.IG_APP_ID);
+  u.searchParams.set('client_secret', env.IG_APP_SECRET);
+  u.searchParams.set('redirect_uri', redirectUri);
+  u.searchParams.set('code', code);
+  const r = await fetch(u);
+  const d = await getJson(r);
+  if (!r.ok || !d.access_token) { log({ level: 'warn', msg: 'unified code exchange failed', status: r.status, e: d.error?.message }); throw new HttpError(400, 'Instagram did not accept the sign-in. Please try connecting again.'); }
+  const token = d.access_token;
+  const list = await call(env, token, 'GET', '/me/assigned_instagram_accounts', { fields: 'id,username,profile_picture_url' });
+  const ig = list.data?.[0];
+  if (!ig?.id) throw new HttpError(400, 'No Instagram professional account was shared. Please connect again and pick your Instagram account.');
+  const me = await call(env, token, 'GET', '/me', { fields: 'id' }).catch(() => ({}));
+  const expires = Number(d.expires_in) ? now() + Number(d.expires_in) : now() + 10 * 365 * 86400;
+  return { token, expires, ig_user_id: String(ig.id), oauth_uid: String(me.id || ''), username: ig.username || '', picture: ig.profile_picture_url || '' };
+}
+
+// Instagram login: code -> short-lived token -> 60-day token -> profile.
 export async function exchangeCode(env, code, redirectUri) {
+  if (unified(env)) return exchangeUnified(env, code, redirectUri);
   const form = new URLSearchParams({ client_id: env.IG_APP_ID, client_secret: env.IG_APP_SECRET, grant_type: 'authorization_code', redirect_uri: redirectUri, code });
   const r = await fetch(`${api(env)}/oauth/access_token`, { method: 'POST', body: form });
   const d = await getJson(r);
@@ -59,17 +92,20 @@ export async function call(env, token, method, path, params = {}) {
 }
 
 // Ask Meta to send this account's comments and messages to our webhook.
-export const subscribe = (env, token) => call(env, token, 'POST', `/me/subscribed_apps?subscribed_fields=comments,live_comments,messages,messaging_postbacks`, {});
+const FIELDS = 'comments,live_comments,messages,messaging_postbacks';
+export const subscribe = (env, token, igId) => call(env, token, 'POST', `/${unified(env) ? igId : 'me'}/subscribed_apps?subscribed_fields=${FIELDS}`, {});
 export const sendMessage = (env, token, igUserId, payload) => call(env, token, 'POST', `/${igUserId}/messages`, payload);
 // Inbox starters (Meta calls them ice breakers): up to 4 tap-to-ask questions shown when someone opens a chat.
-export function setIceBreakers(env, token, items) {
-  if (!items.length) return call(env, token, 'DELETE', '/me/messenger_profile', { fields: ['ice_breakers'] });
-  return call(env, token, 'POST', '/me/messenger_profile', { platform: 'instagram', ice_breakers: [{ call_to_actions: items.map((x, i) => ({ question: x.q, payload: `IB_${i}` })) }] });
+export function setIceBreakers(env, token, items, igId) {
+  const who = unified(env) ? igId : 'me';
+  if (!items.length) return call(env, token, 'DELETE', `/${who}/messenger_profile`, { fields: ['ice_breakers'] });
+  return call(env, token, 'POST', `/${who}/messenger_profile`, { platform: 'instagram', ice_breakers: [{ call_to_actions: items.map((x, i) => ({ question: x.q, payload: `IB_${i}` })) }] });
 }
 export const replyToComment = (env, token, commentId, message) => call(env, token, 'POST', `/${commentId}/replies`, { message });
 
 // 60-day tokens can be refreshed once they are a day old. We refresh weekly, whenever the account is used.
 export async function refresh(env, token) {
+  if (unified(env)) return null; // system user tokens are not refreshed this way
   const u = new URL(`${graph(env)}/refresh_access_token`);
   u.searchParams.set('grant_type', 'ig_refresh_token');
   u.searchParams.set('access_token', token);

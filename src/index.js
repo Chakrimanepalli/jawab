@@ -71,7 +71,7 @@ async function route(req, env, url, ctx) {
         const c = await env.DB.prepare('SELECT COUNT(*) c FROM accounts WHERE user_id = ?').bind(u.id).first();
         if (c.c >= lim(u.plan).accounts) return back("limit");
       }
-      await subscribe(env, t.token).catch((e) => log({ level: 'warn', msg: 'subscribe failed', e: e.message }));
+      await subscribe(env, t.token, t.ig_user_id).catch((e) => log({ level: 'warn', msg: 'subscribe failed', e: e.message }));
       const sealed = await seal(env, t.token);
       if (existing) await env.DB.prepare('UPDATE accounts SET token_enc = ?, token_at = ?, token_expires = ?, username = ?, picture = ?, oauth_uid = ? WHERE id = ?').bind(sealed, now(), t.expires, t.username, t.picture, t.oauth_uid, existing.id).run();
       else await env.DB.prepare('INSERT INTO accounts (user_id, ig_user_id, oauth_uid, username, picture, token_enc, token_at, token_expires, brand, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(u.id, t.ig_user_id, t.oauth_uid, t.username, t.picture, sealed, now(), t.expires, t.username, now()).run();
@@ -135,7 +135,7 @@ async function route(req, env, url, ctx) {
     const b = await readJson(req);
     const items = (Array.isArray(b.items) ? b.items : []).map((x) => ({ q: v.optStr(x?.q, 80), a: v.optStr(x?.a, 1000) })).filter((x) => x.q);
     if (items.length > 4) return err(400, 'Instagram allows up to 4 inbox starters');
-    try { await setIceBreakers(env, await open(env, a.token_enc), items); }
+    try { await setIceBreakers(env, await open(env, a.token_enc), items, a.ig_user_id); }
     catch (e) { log({ level: 'warn', msg: 'ice breakers failed', e: e.message }); return err(502, `Instagram did not accept the inbox starters: ${String(e.message).slice(0, 120)}`); }
     await env.DB.prepare('UPDATE accounts SET ice_breakers = ? WHERE id = ?').bind(JSON.stringify(items), a.id).run();
     return json({ ice_breakers: items });

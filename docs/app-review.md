@@ -10,13 +10,16 @@ Everything below can be pasted into the Meta app dashboard. Platform: **Website*
 - Category: Business and pages
 - Contact email: support.c2cv@gmail.com
 
-## Instagram → API setup with Instagram login
-- OAuth redirect URI: `https://jawab.c2cv.com/ig/callback`
-- Deauthorize callback URL: `https://jawab.c2cv.com/api/public/meta/deauth`
-- Data deletion request URL: `https://jawab.c2cv.com/api/public/meta/delete`
+## Use cases → Instagram API → API setup with Unified login
+New Meta apps (like Pingback) only get Unified login. Jawab supports it when the Worker has `IG_CONFIG_ID` set.
+- Configuration: "Instagram API (Unified Login)", its Configuration ID goes in the Worker variable `IG_CONFIG_ID`
+- Redirect URL: `https://jawab.c2cv.com/ig/callback` (saved Dec 31)
+- `IG_APP_ID` = the Meta app ID, `IG_APP_SECRET` = the Meta app secret (App settings → Basic)
+- Facebook Login for Business → Settings: Deauthorize callback URL `https://jawab.c2cv.com/api/public/meta/deauth`, Data deletion request URL `https://jawab.c2cv.com/api/public/meta/delete`
 - Webhooks: callback `https://jawab.c2cv.com/api/public/meta/webhook`, verify token = the `IG_VERIFY_TOKEN` you set on the Worker. Subscribe to: `comments`, `live_comments`, `messages`, `messaging_postbacks`.
 
 ## Permissions to request (Advanced Access)
+With Unified login the names are `instagram_basic`, `instagram_manage_comments` and `instagram_manage_messages` (the texts below apply as written). With the older Instagram login they are the `instagram_business_*` names.
 
 **instagram_business_basic**
 Jawab reads the connected professional account's ID, username and profile picture so the owner can see which account is connected and so incoming webhook events can be matched to the right customer. Nothing else is read.
