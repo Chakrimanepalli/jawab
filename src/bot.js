@@ -45,7 +45,7 @@ export async function handleWebhook(req, env, ctx, plans) {
 async function handle(body, env, plans) {
   for (const entry of body.entry || []) {
     const acct = await env.DB.prepare('SELECT a.*, u.plan, u.plan_expires FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.ig_user_id = ?').bind(String(entry.id)).first();
-    if (!acct) continue;
+    if (!acct) { log({ level: 'warn', msg: 'webhook for unknown account', object: body.object, id: String(entry.id) }); continue; }
     acct.plan = acct.plan !== 'free' && acct.plan_expires > now() ? acct.plan : 'free';
     const ctx = { env, acct, limits: plans[acct.plan]?.limits || plans.free.limits, token: null };
     for (const change of entry.changes || []) if (change.field === 'comments' || change.field === 'live_comments') await onComment(ctx, change.value, change.field === 'live_comments' ? 'live' : 'comment');
