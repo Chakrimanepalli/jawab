@@ -25,7 +25,10 @@ const setMark = (env, k, v = '1') => env.DB.prepare('INSERT INTO marks (k, v, at
 export async function handleWebhook(req, env, ctx, plans) {
   const url = new URL(req.url);
   if (req.method === 'GET') {
-    const ok = url.searchParams.get('hub.mode') === 'subscribe' && env.IG_VERIFY_TOKEN && url.searchParams.get('hub.verify_token') === env.IG_VERIFY_TOKEN;
+    // Trim both sides: a token pasted from a terminal often carries a newline or space.
+    const want = String(env.IG_VERIFY_TOKEN || '').trim();
+    const got = String(url.searchParams.get('hub.verify_token') || '').trim();
+    const ok = url.searchParams.get('hub.mode') === 'subscribe' && want && got === want;
     return ok ? new Response(url.searchParams.get('hub.challenge') || '') : new Response('forbidden', { status: 403 });
   }
   if (req.method !== 'POST') return new Response('method', { status: 405 });
