@@ -6,7 +6,7 @@ import { open, seal, sendMessage, replyToComment, refresh, validWebhook } from '
 export const BOT_QUESTION = /\b(are|r)\s*(you|u)\s+(a\s+)?(bot|robot|ai|human|real|person|machine)\b|\bis\s+this\s+(a\s+)?(bot|ai|automated|real person)\b|\b(talking|chatting|speaking)\s+(to|with)\s+(a\s+)?(bot|ai|human|real person)\b/i;
 export const DEFAULT_BOT_ANSWER = "I'm an automated assistant for this account. The owner reads these chats too.";
 export const DEFAULT_FALLBACK = 'Good question! Let me check and get back to you here.';
-const MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const MODEL = '@cf/meta/llama-3.1-8b-instruct-fast'; // plain llama-3.1-8b-instruct was retired by Cloudflare on 2026-05-30; -fast stays active
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function matchRule(rules, text, mediaId) {
@@ -151,7 +151,10 @@ async function onMessage(c, event) {
   const lower = msg.text.toLowerCase().trim();
   const rule = rules.find((r) => r.active && lower === r.keyword);
   let reply, kind;
+  // Instagram can deliver an inbox starter tap as a plain message with the starter's text, so answer it with the saved answer.
+  const starter = JSON.parse(c.acct.ice_breakers || '[]').find((i) => i && i.a && String(i.q || '').toLowerCase().trim() === lower);
   if (rule) { reply = rule.dm; kind = 'keyword'; }
+  else if (starter) { reply = starter.a; kind = 'starter'; }
   else if (BOT_QUESTION.test(msg.text)) { reply = c.acct.bot_answer || DEFAULT_BOT_ANSWER; kind = 'bot_question'; }
   else if (c.acct.ai_on) {
     kind = 'ai';
@@ -201,7 +204,7 @@ export async function aiReply(env, acct, history, text) {
   if (!env.AI) return fallback;
   try {
     const out = await env.AI.run(MODEL, { messages: [{ role: 'system', content: systemPrompt(acct) }, ...history, { role: 'user', content: String(text).slice(0, 1000) }], max_tokens: 180 });
-    const s = String(out?.response || '').replace(/[\u2014\u2013]/g, ',').replace(/^["']|["']$/g, '').trim().slice(0, 900);
+    const s = String(out?.response || out?.choices?.[0]?.message?.content || '').replace(/[\u2014\u2013]/g, ',').replace(/^["']|["']$/g, '').trim().slice(0, 900);
     return s || fallback;
   } catch (e) { log({ level: 'warn', msg: 'ai failed', e: e.message }); return fallback; }
 }
