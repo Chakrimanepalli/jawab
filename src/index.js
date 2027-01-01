@@ -226,8 +226,32 @@ const product = {
     return [{ label: 'Instagram accounts', used: x.accounts, limit: l.accounts }, { label: 'Automatic DMs (30 days)', used: x.replies, limit: l.replies }, { label: 'AI replies (30 days)', used: x.ai, limit: l.ai }];
   },
   async adminStats(env) {
-    const c = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM accounts) a, (SELECT COUNT(*) FROM accounts WHERE active = 1) on1, (SELECT COUNT(*) FROM events WHERE ok = 1 AND created_at > ?) s').bind(now() - 86400).first();
-    return [{ label: 'Instagram accounts', value: c.a }, { label: 'Bots switched on', value: c.on1 }, { label: 'DMs sent 24h', value: c.s }];
+    const t = now(), day = Math.floor(t / 86400) * 86400, m30 = t - 30 * 86400;
+    const c = await env.DB.prepare(`SELECT
+        (SELECT COUNT(*) FROM accounts) a, (SELECT COUNT(*) FROM accounts WHERE active = 1) on1,
+        (SELECT COUNT(*) FROM users WHERE plan = 'pro' AND plan_expires > ?1) pro, (SELECT COUNT(*) FROM users WHERE plan = 'business' AND plan_expires > ?1) biz,
+        (SELECT COUNT(*) FROM users WHERE created_at >= ?2) newToday,
+        (SELECT COUNT(*) FROM events WHERE ok = 1 AND created_at > ?1 - 86400) s24,
+        (SELECT COUNT(*) FROM events WHERE ok = 1 AND created_at > ?3) s30,
+        (SELECT COUNT(DISTINCT who) FROM events WHERE ok = 1 AND created_at > ?3) people30,
+        (SELECT COUNT(*) FROM events WHERE ok = 1 AND kind = 'ai' AND created_at >= ?2) aiToday,
+        (SELECT COUNT(*) FROM events WHERE ok = 0 AND created_at > ?3) failed30,
+        (SELECT COUNT(*) FROM rules WHERE active = 1) rules`).bind(t, day, m30).first();
+    const kinds = (await env.DB.prepare('SELECT kind, COUNT(*) n FROM events WHERE ok = 1 AND created_at > ? GROUP BY kind ORDER BY n DESC').bind(m30).all()).results;
+    const names = { keyword: 'Keyword DMs', starter: 'Inbox starter answers', ai: 'AI replies', fallback: 'Fallback lines', bot_question: 'Bot question answers', mention: 'Story mention replies', comment: 'Comment keyword DMs', live: 'Live comment DMs', held: 'Held (bot not live)' };
+    return [
+      { label: 'Signups today', value: c.newToday },
+      { label: 'Pro / Business', value: `${c.pro} / ${c.biz}` },
+      { label: 'Instagram accounts', value: c.a },
+      { label: 'Bots switched on', value: c.on1 },
+      { label: 'Active keyword rules', value: c.rules },
+      { label: 'DMs sent 24h', value: c.s24 },
+      { label: 'DMs sent 30 days', value: c.s30 },
+      { label: 'People replied to 30 days', value: c.people30 },
+      { label: 'AI replies today', value: `${c.aiToday} of ${Number(env.AI_DAILY_CAP || 300)}` },
+      { label: 'Failed sends 30 days', value: c.failed30 },
+      ...kinds.map((k) => ({ label: `${names[k.kind] || k.kind} (30 days)`, value: k.n })),
+    ];
   },
   async deleteUserData(env, uid) {
     await env.DB.prepare('DELETE FROM accounts WHERE user_id = ?').bind(uid).run();
